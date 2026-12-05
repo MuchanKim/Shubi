@@ -62,6 +62,32 @@ struct SmartCleanTests {
         #expect(!item(.simulator, isOrphaned: isOrphaned, command: "xcrun simctl delete 'UDID'").isSmartCleanable)
     }
 
+    /// Smart Clean keeps each device model's recent symbols, but the user may still delete them.
+    @Test func itemKeptBySmartCleanStaysDeletable() {
+        let symbols = ScanItem(url: URL(filePath: "/tmp/iPhone 26.1"), name: "iOS · iPhone 26.1", size: 1, lastUsed: nil,
+                               kind: .deviceSupport, isKeptBySmartClean: true)
+        #expect(!symbols.isSmartCleanable)
+        #expect(symbols.canDelete)
+    }
+
+    /// Downloaded models sit among caches but don't come back, even when the app that keeps them is known.
+    @Test(arguments: [".cache/huggingface", ".cache/lm-studio", "Library/Caches/llama.cpp"])
+    func modelStoreIsListedOnly(_ path: String) {
+        let store = ScanItem(url: FileManager.default.homeDirectoryForCurrentUser.appending(path: path), name: "models", size: 1,
+                             lastUsed: nil, kind: .cache)
+        #expect(store.isReviewOnly)
+        #expect(!store.canDelete)
+        #expect(!store.isSmartCleanable)
+    }
+
+    /// Poetry's cache folder still goes; only the environments inside it are left out of its contents.
+    @Test func cacheHoldingAnEnvironmentIsStillCleaned() {
+        let poetry = ScanItem(url: FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/pypoetry"), name: "pypoetry",
+                              size: 1, lastUsed: nil, kind: .cache)
+        #expect(!poetry.isReviewOnly)
+        #expect(poetry.isSmartCleanable)
+    }
+
     private func item(_ kind: ScanItem.Kind, name: String = "item", isRunning: Bool = false, isOrphaned: Bool = false,
                       isOwnerUnknown: Bool = false, command: String? = nil) -> ScanItem {
         ScanItem(url: URL(filePath: "/tmp/\(name)"), name: name, size: 1, lastUsed: nil, kind: kind,

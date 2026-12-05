@@ -44,6 +44,48 @@ nonisolated enum Cleaner {
         }
     }
 
+    /// Why a path outside the AI catalog is listed but never deleted. Derived from the path, never stored, so the dimmed
+    /// row and the cleaner's refusal can't disagree.
+    enum Kept: Hashable, Sendable {
+        /// A deleted app's data folder named like a password manager or key store: it may hold the only copy of a vault or key.
+        case credentials
+        /// Sits among caches but doesn't come back by itself: a virtual environment, downloaded models.
+        case notCache
+    }
+
+    /// Matched anywhere in a data folder's name, ignoring case. 1Password 7 is `com.agilebits.onepassword7`.
+    private static let credentialNames = ["1password", "onepassword", "agilebits", "bitwarden", "lastpass", "keepass",
+                                          "dashlane", "enpass", "keychain", "gnupg"]
+    /// Too short to match anywhere (`AddressHelper` holds "ssh"), so only where a word of the name starts: `sshkeys`, `gpgtools`.
+    private static let credentialWordPrefixes = ["ssh", "gpg"]
+    /// Home-relative, lowercased; each is kept with everything under it.
+    private static let keptInCaches = ["library/caches/pypoetry/virtualenvs", "library/caches/pnpm/dlx",
+                                       "library/caches/llama.cpp", ".cache/huggingface", ".cache/lm-studio"]
+
+    /// Why the row at `url` is never deleted. The path as listed: links not resolved, no disk access.
+    static func kept(_ url: URL, as policy: Policy, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Kept? {
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        let home = home.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+        guard path.hasPrefix(home + "/") else { return nil }
+        return kept(homeRelative: String(path.dropFirst(home.count + 1)), as: policy)
+    }
+
+    private static func kept(homeRelative path: String, as policy: Policy) -> Kept? {
+        let path = path.lowercased().trimmingSuffix("/")
+        switch policy {
+        case .appData:
+            let name = path.split(separator: "/").last ?? ""
+            let words = name.split { ".-_ ".contains($0) }
+            let isCredential = credentialNames.contains { name.contains($0) }
+                || words.contains { word in credentialWordPrefixes.contains { word.hasPrefix($0) } }
+            return isCredential ? .credentials : nil
+        case .cache:
+            return keptInCaches.contains { path == $0 || path.hasPrefix($0 + "/") } ? .notCache : nil
+        case .developer, .mcpBuild, .app, .log, .ownFiles, .aiData:
+            return nil
+        }
+    }
+
     /// Where deleting `url` really acts. Only the parent is resolved: deleting a symlink itself is harmless, but a
     /// symlinked parent could point anywhere.
     private static func realPath(of url: URL, home: URL) -> (path: String, parent: URL, home: String) {
@@ -63,6 +105,13 @@ nonisolated enum Cleaner {
     static func isAllowed(_ url: URL, as policy: Policy, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
         let (path, parent, home) = realPath(of: url, home: home)
         let parentPath = parent.path(percentEncoded: false).trimmingSuffix("/")
+        if path.hasPrefix(home + "/") {
+            let relative = String(path.dropFirst(home.count + 1))
+            if kept(homeRelative: relative, as: policy) != nil { return false }
+            // A cache folder would take the environment kept inside it along.
+            let folder = relative.lowercased().trimmingSuffix("/") + "/"
+            if policy == .cache, keptInCaches.contains(where: { $0.hasPrefix(folder) }) { return false }
+        }
 
         func under(_ root: String) -> Bool { path.hasPrefix(root + "/") && path.count > root.count + 1 }
         // Whole app or device folders only, never something inside another app's data.
