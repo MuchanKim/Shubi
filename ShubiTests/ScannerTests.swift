@@ -63,11 +63,87 @@ struct ScannerTests {
         #expect(LibraryScanner.oldLogs(in: root.appending(path: "Fresh"), before: cutoff).isEmpty)
     }
 
+    /// Poetry's and pnpm's caches give up everything but their environments; a model store keeps its files listed, and
+    /// the cleaner refuses each one.
+    @Test func cacheTargetsLeaveKeptFoldersOut() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "Shubi-caches-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let caches = home.appending(path: "Library/Caches")
+        for path in ["pypoetry/cache", "pypoetry/artifacts", "pypoetry/virtualenvs/app-py3.12", "pnpm/dlx/abc", "llama.cpp/a.gguf", "llama.cpp/b.gguf"] {
+            try FileManager.default.createDirectory(at: caches.appending(path: path), withIntermediateDirectories: true)
+        }
+        #expect(Set(LibraryScanner.cacheTargets(of: caches.appending(path: "pypoetry"), home: home).map(\.lastPathComponent)) == ["cache", "artifacts"])
+        #expect(LibraryScanner.cacheTargets(of: caches.appending(path: "pnpm"), home: home).isEmpty)
+        let models = LibraryScanner.cacheTargets(of: caches.appending(path: "llama.cpp"), home: home)
+        #expect(Set(models.map(\.lastPathComponent)) == ["a.gguf", "b.gguf"])
+        for model in models { #expect(!Cleaner.isAllowed(model, as: .cache, home: home)) }
+    }
+
+    /// Smart Clean keeps each device model's newest symbols for 90 days; a model's older versions and a device gone that
+    /// long go, and every version stays listed.
+    @Test func smartCleanKeepsEachDeviceModelsRecentSymbols() throws {
+        let xcode = FileManager.default.temporaryDirectory.appending(path: "Shubi-xcode-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: xcode) }
+        for (path, daysAgo) in [("iOS DeviceSupport/iPhone17,3 27.0 (24A437)", 80.0), ("iOS DeviceSupport/iPhone17,3 27.2.1 (24B156)", 5),
+                                ("iOS DeviceSupport/iPhone18,2 26.1 (23B85)", 60), ("iOS DeviceSupport/iPhone15,2 18.0 (22A3354)", 200),
+                                ("iOS DeviceSupport/17.2 (21C62)", 100), ("iOS DeviceSupport/26.0 (23A341)", 20),
+                                ("iOS DeviceSupport/18.1 (22B83)", 30), ("iOS DeviceSupport/.hidden", 1),
+                                ("watchOS DeviceSupport/27.0 (24R364) universal", 50), ("watchOS DeviceSupport/11.5 (22T572) universal", 400)] {
+            let folder = xcode.appending(path: path)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-daysAgo * 86_400)],
+                                                  ofItemAtPath: folder.path(percentEncoded: false))
+        }
+        // Newer than every version, but not a version.
+        try Data("x".utf8).write(to: xcode.appending(path: "iOS DeviceSupport/notes.txt"))
+        let items = DeveloperScanner.deviceSupport(in: xcode, xcodeIsRunning: false, now: .now)
+        #expect(items.count == 9)
+        #expect(Set(items.filter(\.isKeptBySmartClean).map(\.name))
+                == ["iOS · iPhone17,3 27.2.1 (24B156)", "iOS · iPhone18,2 26.1 (23B85)", "iOS · 26.0 (23A341)",
+                    "watchOS · 27.0 (24R364) universal"])
+        #expect(Set(items.filter(\.isSmartCleanable).map(\.name))
+                == ["iOS · iPhone17,3 27.0 (24A437)", "iOS · iPhone15,2 18.0 (22A3354)", "iOS · 17.2 (21C62)", "iOS · 18.1 (22B83)",
+                    "watchOS · 11.5 (22T572) universal"])
+        #expect(items.allSatisfy { $0.canDelete })
+    }
+
     /// Without a real bundle ID there's nothing to match ~/Library folders against.
     @Test func appWithoutBundleIDHasNoLeftovers() {
         let app = URL(filePath: "/Applications/Some.app")
         #expect(LibraryScanner.leftovers(ofApp: "", at: app).isEmpty)
         #expect(LibraryScanner.leftovers(ofApp: "Caches", at: app).isEmpty)
+    }
+
+    /// A deleted app's data written to last week reads as recent, even though the folder itself is old.
+    @Test(arguments: [(2.0, true), (60.0, false)])
+    func orphanedDataIsDatedByItsNewestWrite(_ fileDaysAgo: Double, _ isRecent: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Shubi-orphan-\(UUID().uuidString)/com.gone.app")
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "Data"), withIntermediateDirectories: true)
+        let file = folder.appending(path: "Data/store.json")
+        try Data("{}".utf8).write(to: file)
+        func age(_ url: URL, days: Double) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-days * 86_400)], ofItemAtPath: url.path(percentEncoded: false))
+        }
+        try age(file, days: fileDaysAgo)
+        try age(folder.appending(path: "Data"), days: 90)
+        try age(folder, days: 90)
+        let item = try #require(LibraryScanner.orphanedDataItem(folder, in: "Application Support"))
+        let title = ItemFacts.risk(for: item, facts: []).title
+        #expect(title == (isRecent ? String(localized: "최근 30일 안에 바뀐 파일이 있어요") : String(localized: "삭제된 앱이 남긴 데이터예요")))
+    }
+
+    /// A password manager's data stays when the app goes; its cache still goes with it.
+    @Test func credentialDataIsNotALeftover() throws {
+        let bundleID = "com.shubitests.keepass-\(UUID().uuidString)"
+        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library")
+        let data = library.appending(path: "Application Support/\(bundleID)"), cache = library.appending(path: "Caches/\(bundleID)")
+        defer { [data, cache].forEach { try? FileManager.default.removeItem(at: $0) } }
+        for folder in [data, cache] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let leftovers = LibraryScanner.leftovers(ofApp: bundleID, at: URL(filePath: "/Applications/KeePass.app"))
+        #expect(leftovers.map { $0.path(percentEncoded: false) } == [cache.path(percentEncoded: false)])
     }
 
     /// A name two different apps answer to can't pin a data folder on either; two copies of one app still can.

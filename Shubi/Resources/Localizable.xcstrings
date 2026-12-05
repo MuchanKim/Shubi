@@ -2017,6 +2017,22 @@
         }
       }
     },
+    "비밀번호나 키가 들어 있을 수 있어서 보여 주기만 해요. 필요 없다면 Finder에서 직접 확인하세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It may hold passwords or keys, so Shubi only shows it. If you don't need it, check it yourself in Finder."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비밀번호나 키가 들어 있을 수 있어서 보여 주기만 해요. 필요 없다면 Finder에서 직접 확인하세요."
+          }
+        }
+      }
+    },
     "비우기" : {
       "localizations" : {
         "en" : {
@@ -2699,6 +2715,22 @@
         }
       }
     },
+    "실제 기기 디버깅용 심볼이에요. 스마트 정리는 기기 모델마다 가장 최근 버전을 처음 연결한 뒤 90일 동안 남겨요. 직접 지울 수는 있어요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbols for debugging on a real device. Smart Clean keeps each device model's latest version for 90 days after it first connects; you can still delete this one yourself."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실제 기기 디버깅용 심볼이에요. 스마트 정리는 기기 모델마다 가장 최근 버전을 처음 연결한 뒤 90일 동안 남겨요. 직접 지울 수는 있어요."
+          }
+        }
+      }
+    },
     "실제 기기 디버깅용 심볼이에요. 이 버전의 기기를 다시 연결하면 몇 분 동안 다시 준비해요." : {
       "localizations" : {
         "en" : {
@@ -2979,18 +3011,18 @@
         }
       }
     },
-    "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 실행 중인 앱의 캐시와 내 파일은 그대로 둬요." : {
+    "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 기기 디버깅 심볼은 기기 모델마다 가장 최근 버전을 90일 동안 남기고, 실행 중인 앱의 캐시와 내 파일은 그대로 둬요." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deletes right away only caches and build data that apps make again, and SwiftUI preview and parallel test simulators. Caches of running apps and your own files stay."
+            "value" : "Deletes right away only caches and build data that apps make again, and SwiftUI preview and parallel test simulators. It keeps each device model's latest symbols for 90 days, and leaves caches of running apps and your own files."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 실행 중인 앱의 캐시와 내 파일은 그대로 둬요."
+            "value" : "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 기기 디버깅 심볼은 기기 모델마다 가장 최근 버전을 90일 동안 남기고, 실행 중인 앱의 캐시와 내 파일은 그대로 둬요."
           }
         }
       }
@@ -3667,6 +3699,22 @@
         }
       }
     },
+    "최근 30일 안에 바뀐 파일이 있어요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something in it changed in the last 30 days"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 30일 안에 바뀐 파일이 있어요"
+          }
+        }
+      }
+    },
     "최근 30일 안의 로그는 남겨 둬요." : {
       "localizations" : {
         "en" : {
@@ -3775,6 +3823,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "캐시 종류"
+          }
+        }
+      }
+    },
+    "캐시 폴더에 있지만 저절로 다시 생기지 않는 가상 환경이나 내려받은 모델이에요. 필요 없다면 Finder에서 직접 확인하세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A virtual environment or downloaded models: it sits among caches but doesn't come back on its own. If you don't need it, check it yourself in Finder."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캐시 폴더에 있지만 저절로 다시 생기지 않는 가상 환경이나 내려받은 모델이에요. 필요 없다면 Finder에서 직접 확인하세요."
           }
         }
       }

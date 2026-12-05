@@ -84,6 +84,13 @@ nonisolated enum ItemFacts {
     /// Decided in code, not by the model: the on-device model invents data-loss claims (e.g. "Slack messages are gone").
     /// Titles state facts rather than "go ahead": whether the user still needs the item is their call.
     static func risk(for item: ScanItem, facts: [Fact]) -> DeletionRisk {
+        if let kept = item.kept {
+            let reason: LocalizedStringResource = switch kept {
+            case .credentials: "비밀번호나 키가 들어 있을 수 있어서 보여 주기만 해요. 필요 없다면 Finder에서 직접 확인하세요."
+            case .notCache: "캐시 폴더에 있지만 저절로 다시 생기지 않는 가상 환경이나 내려받은 모델이에요. 필요 없다면 Finder에서 직접 확인하세요."
+            }
+            return DeletionRisk(level: .caution, title: "Shubi는 이 항목을 지우지 않아요", reason: reason)
+        }
         var bundleID = "", fromAppStore = false, inICloud = false, downloadSource: String?, simulatorsUsingRuntime = 0
         var components: (list: String, hasExtensions: Bool)?
         for fact in facts {
@@ -112,7 +119,8 @@ nonisolated enum ItemFacts {
                 : DeletionRisk(level: .safe, title: "다시 생기는 임시 파일이에요",
                                reason: "앱이 필요할 때 다시 만들어요. 처음 열 때 잠깐 느리거나 오프라인 콘텐츠를 다시 받을 수 있어요.")
         case .appData:
-            return DeletionRisk(level: .caution, title: "삭제된 앱이 남긴 데이터예요",
+            let isRecent = item.lastUsed.map { Date.now.timeIntervalSince($0) < LibraryScanner.recentChange } ?? false
+            return DeletionRisk(level: .caution, title: isRecent ? "최근 30일 안에 바뀐 파일이 있어요" : "삭제된 앱이 남긴 데이터예요",
                                 reason: "설정, 로그인 정보, 앱 안에 저장한 작업물이 있을 수 있어요. 그 앱을 다시 쓰지 않을 때만 지우세요.")
         case .simulator:
             return item.isOrphaned
@@ -129,7 +137,9 @@ nonisolated enum ItemFacts {
                                 reason: "시뮬레이터를 빨리 띄우려고 런타임마다 만들어 두는 캐시예요. 지운 뒤 이 런타임의 시뮬레이터를 처음 켤 때 몇 분 동안 다시 준비해요.")
         case .deviceSupport:
             return DeletionRisk(level: .safe, title: "기기를 연결하면 다시 만들어져요",
-                                reason: "실제 기기 디버깅용 심볼이에요. 이 버전의 기기를 다시 연결하면 몇 분 동안 다시 준비해요.")
+                                reason: item.isKeptBySmartClean
+                                    ? "실제 기기 디버깅용 심볼이에요. 스마트 정리는 기기 모델마다 가장 최근 버전을 처음 연결한 뒤 90일 동안 남겨요. 직접 지울 수는 있어요."
+                                    : "실제 기기 디버깅용 심볼이에요. 이 버전의 기기를 다시 연결하면 몇 분 동안 다시 준비해요.")
         case .derivedData, .mcpBuild:
             return DeletionRisk(level: .safe, title: "다음 빌드 때 다시 만들어져요",
                                 reason: "지운 뒤 첫 빌드와 코드 인덱싱만 느려져요.")

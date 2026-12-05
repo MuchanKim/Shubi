@@ -133,17 +133,42 @@ nonisolated enum DeveloperScanner {
         !installedRuntimes.contains(runtime)
     }
 
+    /// How long Smart Clean keeps a device model's newest symbols. Xcode dates the folder when the device first connects on
+    /// that OS and never again, and devices update every month or two: a newest folder older than this is a device gone.
+    static let deviceSupportKeptFor: TimeInterval = 90 * 86_400
+
     @concurrent static func deviceSupport() async -> [ScanItem] {
-        let xcodeIsRunning = isXcodeRunning
-        return ["iOS", "watchOS", "tvOS", "visionOS"].flatMap { platform in
-            directoryContents(xcode.appending(path: "\(platform) DeviceSupport"))
-                .filter { !$0.lastPathComponent.hasPrefix(".") }
-                .map { folder in
-                    // Xcode reads these symbols while it debugs a connected device.
-                    ScanItem(url: folder, name: "\(platform) · \(folder.lastPathComponent)", size: allocatedSize(of: folder),
-                             lastUsed: modificationDate(folder), kind: .deviceSupport, isRunning: xcodeIsRunning, ownerBundleID: xcodeBundleID)
-                }
+        deviceSupport(in: xcode, xcodeIsRunning: isXcodeRunning, now: .now)
+    }
+
+    static func deviceSupport(in xcode: URL, xcodeIsRunning: Bool, now: Date) -> [ScanItem] {
+        ["iOS", "watchOS", "tvOS", "visionOS"].flatMap { platform in
+            let folders = directoryContents(xcode.appending(path: "\(platform) DeviceSupport"))
+                // A version is a folder; a stray file would pass for a device's newest.
+                .filter { !$0.lastPathComponent.hasPrefix(".") && (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+                .map { (url: $0, date: modificationDate($0)) }
+            // A device only moves to newer OS versions, so its model's newest folder is the one it runs now.
+            let dated = folders.compactMap { folder in folder.date.map { (url: folder.url, date: $0) } }
+            let newest = Dictionary(grouping: dated) { deviceModel(of: $0.url.lastPathComponent) }.values.compactMap { group in
+                group.max { ($0.date, $0.url.lastPathComponent) < ($1.date, $1.url.lastPathComponent) }
+            }
+            // A date that can't be read can't show the folder is old, so it's kept without taking its model's newest place.
+            let kept = Set(newest.filter { now.timeIntervalSince($0.date) < deviceSupportKeptFor }.map(\.url)
+                           + folders.filter { $0.date == nil }.map(\.url))
+            return folders.map { folder in
+                // Xcode reads these symbols while it debugs a connected device.
+                ScanItem(url: folder.url, name: "\(platform) · \(folder.url.lastPathComponent)", size: allocatedSize(of: folder.url),
+                         lastUsed: folder.date, kind: .deviceSupport, isRunning: xcodeIsRunning, ownerBundleID: xcodeBundleID,
+                         isKeptBySmartClean: kept.contains(folder.url))
+            }
         }
+    }
+
+    /// `iPhone17,3 27.2.1 (24B156)` belongs to an iPhone17,3. Older names (`17.2 (21C62)`, `27.0 (24R364) universal`) don't
+    /// say which device, so they share one group per platform.
+    static func deviceModel(of folderName: String) -> String? {
+        let first = folderName.split(separator: " ").first.map(String.init)
+        return first?.contains(",") == true ? first : nil
     }
 
     @concurrent static func derivedData() async -> [ScanItem] {

@@ -102,6 +102,45 @@ struct ItemFactsTests {
         return ItemFacts.risk(for: item, facts: [])
     }
 
+    /// A deleted password manager's data may hold the only copy of a vault; models among caches don't come back.
+    @Test(arguments: [
+        ("Library/Application Support/com.bitwarden.desktop", ScanItem.Kind.appData, true),
+        ("Library/Containers/com.agilebits.onepassword7", .appData, true),
+        (".cache/huggingface", .cache, false),
+        ("Library/Caches/pypoetry/virtualenvs", .cache, false),
+    ])
+    func keptItemSaysShubiWontDeleteIt(_ path: String, _ kind: ScanItem.Kind, _ holdsCredentials: Bool) {
+        let item = ScanItem(url: FileManager.default.homeDirectoryForCurrentUser.appending(path: path), name: "x", size: 1,
+                            lastUsed: nil, kind: kind, isOrphaned: kind == .appData)
+        let risk = ItemFacts.risk(for: item, facts: [])
+        #expect(risk.level == .caution)
+        #expect(risk.title == String(localized: "Shubi는 이 항목을 지우지 않아요"))
+        #expect(risk.reason == (holdsCredentials
+            ? String(localized: "비밀번호나 키가 들어 있을 수 있어서 보여 주기만 해요. 필요 없다면 Finder에서 직접 확인하세요.")
+            : String(localized: "캐시 폴더에 있지만 저절로 다시 생기지 않는 가상 환경이나 내려받은 모델이에요. 필요 없다면 Finder에서 직접 확인하세요.")))
+    }
+
+    @Test(arguments: [true, false])
+    func deviceSupportSaysWhetherSmartCleanKeepsIt(_ isKept: Bool) {
+        let symbols = ScanItem(url: URL(filePath: "/tmp/iPhone 26.1"), name: "iOS · iPhone 26.1", size: 1, lastUsed: nil,
+                               kind: .deviceSupport, isKeptBySmartClean: isKept)
+        let risk = ItemFacts.risk(for: symbols, facts: [])
+        #expect(risk.level == .safe)
+        #expect(risk.reason == (isKept
+            ? String(localized: "실제 기기 디버깅용 심볼이에요. 스마트 정리는 기기 모델마다 가장 최근 버전을 처음 연결한 뒤 90일 동안 남겨요. 직접 지울 수는 있어요.")
+            : String(localized: "실제 기기 디버깅용 심볼이에요. 이 버전의 기기를 다시 연결하면 몇 분 동안 다시 준비해요.")))
+    }
+
+    /// Data a deleted app wrote to within 30 days may still be in use, so the verdict says so.
+    @Test(arguments: [(2.0, "최근 30일 안에 바뀐 파일이 있어요"), (60, "삭제된 앱이 남긴 데이터예요")])
+    func orphanedAppDataTellsARecentChange(_ daysAgo: Double, _ title: String) {
+        let data = ScanItem(url: URL(filePath: "/tmp/com.gone.app"), name: "com.gone.app", size: 1,
+                            lastUsed: .now.addingTimeInterval(-daysAgo * 86_400), kind: .appData, isOrphaned: true)
+        let risk = ItemFacts.risk(for: data, facts: [])
+        #expect(risk.level == .caution)
+        #expect(risk.title == String(localized: String.LocalizationValue(title)))
+    }
+
     @Test func orphanedAppDataNeedsCaution() {
         let data = ScanItem(url: URL(filePath: "/tmp/com.gone.app"), name: "com.gone.app", size: 1, lastUsed: nil, kind: .appData, isOrphaned: true)
         #expect(ItemFacts.risk(for: data, facts: []).level == .caution)

@@ -23,6 +23,10 @@ struct CleanerTests {
         ("/Users/tester/Library/Saved Application State/com.gone.app.savedState", .appData),
         ("/Users/tester/Library/HTTPStorages/com.gone.app", .appData),
         ("/Users/tester/Library/WebKit/com.gone.app", .appData),
+        // "ssh" and "gpg" count only where a word starts, so these aren't taken for key stores.
+        ("/Users/tester/Library/Application Support/com.vendor.AddressHelper", .appData),
+        ("/Users/tester/Library/Containers/com.vendor.crosshair", .appData),
+        ("/Users/tester/Library/Application Support/com.vendor.libgpgerror", .appData),
         ("/Users/tester/Library/Logs/zoom.us", .log),
         ("/Users/tester/Library/Logs/CoreSimulator/old.log", .log),
         // A VS Code fork's Chromium cache stays App cache's, never the AI section's.
@@ -42,6 +46,9 @@ struct CleanerTests {
         ("/Users/tester/.t3/userdata/logs/desktop.trace.ndjson", .aiData),
         ("/Users/tester/Library/Application Support/Cursor/logs/20261010T101010", .aiData),
         ("/Users/tester/Library/Application Support/Antigravity/CachedData/abc", .aiData),
+        // Poetry's and pnpm's download caches still go; only the environments kept next to them stay.
+        ("/Users/tester/Library/Caches/pypoetry/cache", .cache),
+        ("/Users/tester/Library/Caches/pnpm/metadata", .cache),
     ])
     func eachKindIsAllowedOnlyWhereItLives(_ path: String, _ policy: Cleaner.Policy) {
         #expect(Cleaner.isAllowed(URL(filePath: path), as: policy, home: home))
@@ -138,6 +145,37 @@ struct CleanerTests {
         "/Users/tester/Library/Application Support/Cursor/User",
         "/Users/tester/Library/Application Support/Claude/vm_bundles/claudevm.bundle",
         "/Users/tester/.android/studio/agent/conversations",
+        // Environments and models that sit among caches but don't come back, a file inside them, and the cache folder
+        // that holds one.
+        "/Users/tester/Library/Caches/pypoetry/virtualenvs",
+        "/Users/tester/Library/Caches/pypoetry/virtualenvs/app-x1y2-py3.12",
+        "/Users/tester/Library/Caches/pypoetry",
+        "/Users/tester/Library/Caches/PyPoetry/VirtualEnvs",
+        "/Users/tester/Library/Caches/pnpm/dlx",
+        "/Users/tester/Library/Caches/pnpm/dlx/abc",
+        "/Users/tester/Library/Caches/pnpm",
+        "/Users/tester/Library/Caches/llama.cpp",
+        "/Users/tester/Library/Caches/llama.cpp/model.gguf",
+        "/Users/tester/.cache/huggingface",
+        "/Users/tester/.cache/lm-studio",
+        // A deleted app's data named like a password manager or key store may hold the only copy of a vault or key.
+        "/Users/tester/Library/Application Support/com.1password.1password",
+        "/Users/tester/Library/Containers/com.agilebits.onepassword7",
+        "/Users/tester/Library/Application Support/com.example.onepasswordbridge",
+        "/Users/tester/Library/Application Support/com.agilebits.vault",
+        "/Users/tester/Library/Application Support/com.bitwarden.desktop",
+        "/Users/tester/Library/Containers/com.lastpass.LastPass",
+        "/Users/tester/Library/Application Support/org.keepassxc.KeePassXC",
+        "/Users/tester/Library/Application Support/com.dashlane.Dashlane",
+        "/Users/tester/Library/Containers/in.sinew.Enpass-Desktop",
+        "/Users/tester/Library/Application Support/com.example.KeychainSync",
+        "/Users/tester/Library/Application Support/com.example.sshkeys",
+        "/Users/tester/Library/Containers/org.gpgtools.gpgkeychain",
+        "/Users/tester/Library/Containers/org.gpgtools.gpgmail",
+        "/Users/tester/Library/Application Support/com.example.ssh-agent",
+        "/Users/tester/Library/Application Support/com.example.my-sshkeys",
+        "/Users/tester/Library/Application Support/com.example.my_gpgkeys",
+        "/Users/tester/Library/Application Support/org.gnupg.agent",
     ])
     func rejectsEverythingElse(_ path: String) {
         for policy in Self.policies {

@@ -332,7 +332,7 @@ struct SummaryView: View {
         }
     }
 
-    static let smartCleanInfo: LocalizedStringKey = "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 실행 중인 앱의 캐시와 내 파일은 그대로 둬요."
+    static let smartCleanInfo: LocalizedStringKey = "앱이 다시 만드는 캐시와 빌드 데이터, SwiftUI 미리보기와 병렬 테스트 시뮬레이터만 바로 지워요. 기기 디버깅 심볼은 기기 모델마다 가장 최근 버전을 90일 동안 남기고, 실행 중인 앱의 캐시와 내 파일은 그대로 둬요."
 
     /// No confirmation: it only takes what apps make again.
     private func smartClean() { Cleanup.shared.smartClean(scans: Self.scanned.flatMap(\.1)) }
@@ -354,7 +354,9 @@ private struct SectionScan {
     /// At least one of the section's scans failed, so `items` may be incomplete.
     let failed: Bool
 
-    var size: Int64 { items.reduce(0) { $0 + $1.size } }
+    /// What the row counts and sizes: space Shubi won't delete isn't reclaimable.
+    var reclaimable: [ScanItem] { items.filter { !$0.isReviewOnly } }
+    var size: Int64 { reclaimable.reduce(0) { $0 + $1.size } }
 }
 
 /// A white pill in the water's color, instead of a system-blue button that ignores the bowl.
@@ -422,7 +424,7 @@ private struct SectionRow: View {
 
     private var subtitle: String {
         guard let scan else { return String(localized: "스캔 중…", bundle: .shown, locale: .shown) }
-        return scan.failed ? String(localized: "스캔하지 못했어요", bundle: .shown, locale: .shown) : String(localized: "\(scan.items.count)개 항목", bundle: .shown, locale: .shown)
+        return scan.failed ? String(localized: "스캔하지 못했어요", bundle: .shown, locale: .shown) : String(localized: "\(scan.reclaimable.count)개 항목", bundle: .shown, locale: .shown)
     }
 
     @ViewBuilder private var trailing: some View {
