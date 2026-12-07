@@ -16,8 +16,8 @@ nonisolated enum LibraryScanner {
         return directoryContents(library.appending(path: "Caches")).compactMap { folder in
             let name = folder.lastPathComponent
             guard !skipped.contains(name), !isSystemOwned(name) else { return nil }
-            let contents = directoryContents(folder)
-            let size = allocatedSize(of: folder)
+            let contents = cacheTargets(of: folder)
+            let size = contents.reduce(0) { $0 + allocatedSize(of: $1) }
             guard !contents.isEmpty, size > 0 else { return nil }
             let owner = owningApp(of: name)
             let orphaned = owner == nil && isOrphaned(name, installed: installed)
@@ -38,6 +38,14 @@ nonisolated enum LibraryScanner {
                 details: owner.map { [Fact(label: String(localized: "앱", bundle: .shown, locale: .shown), value: $0.path(percentEncoded: false))] } ?? []
             )
         }
+    }
+
+    /// What cleaning a cache folder deletes: its contents, minus the environments and models kept among them.
+    /// A folder kept whole keeps them all, so its review-only row still shows its size.
+    static func cacheTargets(of folder: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
+        let contents = directoryContents(folder)
+        guard Cleaner.kept(folder, as: .cache, home: home) == nil else { return contents }
+        return contents.filter { Cleaner.kept($0, as: .cache, home: home) == nil }
     }
 
     /// Chromium's disk caches inside an Electron app's data folder (`~/Library/Application Support/<app>/Cache`, ...).
@@ -112,6 +120,8 @@ nonisolated enum LibraryScanner {
     }
 
     static let logRetention: TimeInterval = 30 * 86_400
+    /// A deleted app's data written to within this window may still be in use.
+    static let recentChange: TimeInterval = 30 * 86_400
 
     /// Logs in ~/Library/Logs untouched for 30 days, grouped by their top-level folder.
     @concurrent static func oldLogs() async -> [ScanItem] {
@@ -159,7 +169,10 @@ nonisolated enum LibraryScanner {
                      "HTTPStorages/\(bundleID).binarycookies", "WebKit/\(bundleID)", "Logs/\(bundleID)"]
         // Touching another app's container without Full Disk Access makes macOS prompt.
         if FullDiskAccess.isGranted { paths.append("Containers/\(bundleID)") }
-        return paths.map { library.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        // Offered means allowed: a password manager's data stays, listed later for review as a deleted app's data.
+        return paths.map { library.appending(path: $0) }.filter {
+            FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) && Cleaner.isAllowed($0, as: Cleaner.Policy(leftover: $0))
+        }
     }
 
     /// Installed copies of an app other than `excluded`, anywhere but a Trash. Other disks count:
@@ -195,12 +208,18 @@ nonisolated enum LibraryScanner {
                 let name = folder.lastPathComponent
                 // LaunchServices backs up Spotlight, which misses apps while it reindexes.
                 guard !isSystemOwned(name), isOrphaned(name, installed: installed), owningApp(of: name) == nil else { return nil }
-                let size = allocatedSize(of: folder)
-                guard size > 0 else { return nil }
-                return ScanItem(url: folder, name: name, size: size, lastUsed: modificationDate(folder),
-                                kind: .appData, isOrphaned: true, details: [Fact(label: String(localized: "위치", bundle: .shown, locale: .shown), value: "~/Library/\(root)")])
+                return orphanedDataItem(folder, in: root)
             }
         }
+    }
+
+    /// A deleted app's data folder as a row, dated by the newest write inside: an app changes its files without touching
+    /// the folder. nil when it holds nothing.
+    static func orphanedDataItem(_ folder: URL, in root: String) -> ScanItem? {
+        let (size, newest, _) = AIScanner.measure([folder])
+        guard size > 0 else { return nil }
+        return ScanItem(url: folder, name: folder.lastPathComponent, size: size, lastUsed: newest ?? modificationDate(folder),
+                        kind: .appData, isOrphaned: true, details: [Fact(label: String(localized: "위치", bundle: .shown, locale: .shown), value: "~/Library/\(root)")])
     }
 
     /// The installed app a folder belongs to. Helper folders like `com.google.antigravity.ShipIt` match their parent app.

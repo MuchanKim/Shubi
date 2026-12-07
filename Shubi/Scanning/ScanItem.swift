@@ -29,10 +29,15 @@ nonisolated struct ScanItem: Identifiable, Hashable, Sendable {
     var isOwnerUnknown = false
     /// An app's data in ~/Library, deleted only after the app itself is gone.
     var leftovers: [URL] = []
+    /// Set by a scanner that sees the item's siblings: Smart Clean leaves it, the user may still delete it.
+    var isKeptBySmartClean = false
     /// When set, cleaning runs this shell command (e.g. `xcrun simctl delete …`) instead of deleting `targets`.
     var command: String?
     /// Extra facts only the scanner knows, shown in the inspector.
     var details: [Fact] = []
+    /// Why Shubi never deletes this non-AI item, by the rule the cleaner refuses it with. Worked out once from `url` and
+    /// `kind`, which never change: lists read it for every row on every redraw.
+    let kept: Cleaner.Kept?
 
     var id: URL { url }
     var lastUsedSort: Date { lastUsed ?? .distantPast }
@@ -40,7 +45,7 @@ nonisolated struct ScanItem: Identifiable, Hashable, Sendable {
     /// Smart clean takes only what apps and tools rebuild on their own, or what can no longer run.
     /// Not `DeletionRisk.Level.safe`: that also covers App Store apps and downloaded installers, which are the user's files.
     var isSmartCleanable: Bool {
-        guard !isRunning, !isOwnerUnknown else { return false }
+        guard !isRunning, !isOwnerUnknown, !isReviewOnly, !isKeptBySmartClean else { return false }
         switch kind {
         // Commands skip the trash and can do more than clear a cache: `brew cleanup --prune=all` also removes old kegs.
         case .browserCache, .cache, .derivedData, .deviceSupport, .packageCache: return command == nil
@@ -59,7 +64,7 @@ nonisolated struct ScanItem: Identifiable, Hashable, Sendable {
 
     /// Listed so the user sees the space, never deleted by Shubi.
     var isReviewOnly: Bool {
-        if case .aiData(let entry) = kind { entry.reviewOnly != nil } else { false }
+        if case .aiData(let entry) = kind { entry.reviewOnly != nil } else { kept != nil }
     }
 
     /// What a list may select and preselect.
@@ -67,7 +72,7 @@ nonisolated struct ScanItem: Identifiable, Hashable, Sendable {
 
     init(url: URL, name: String, size: Int64, lastUsed: Date?, kind: Kind, targets: [URL]? = nil,
          isRunning: Bool = false, ownerBundleID: String? = nil, sharedWith: [String] = [], usedByTools: [String] = [], isOrphaned: Bool = false, isOwnerUnknown: Bool = false,
-         leftovers: [URL] = [], command: String? = nil, details: [Fact] = []) {
+         leftovers: [URL] = [], isKeptBySmartClean: Bool = false, command: String? = nil, details: [Fact] = []) {
         self.url = url
         self.name = name
         self.size = size
@@ -81,8 +86,10 @@ nonisolated struct ScanItem: Identifiable, Hashable, Sendable {
         self.isOrphaned = isOrphaned
         self.isOwnerUnknown = isOwnerUnknown
         self.leftovers = leftovers
+        self.isKeptBySmartClean = isKeptBySmartClean
         self.command = command
         self.details = details
+        kept = Cleaner.kept(url, as: Cleaner.Policy(kind))
     }
 }
 
